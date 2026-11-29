@@ -19,9 +19,9 @@ The current version uses an Angular web application as the frontend and a Spring
 
 Project documentation:
 
-[Google Docs - PiedraAzul](https://docs.google.com/document/d/1C-UVo5VodQ6efjuM3hs427Jah9dSHliqgyZF1kPODr8/edit?usp=sharing)
+[Google Docs - PiedraAzul](https://docs.google.com/document/d/1XVwXaJ3pxkYrForJHkwKbFCkvq5BUKm-oN4J6h2Gl_o/edit?usp=sharing)
 
-[Jira - PiedraAzul](https://unicauca-team-i1l9rsfo.atlassian.net/jira/software/projects/SCRUM/boards/1/backlog?epics=visible)
+[Jira - PiedraAzul](https://unicauca-team-i1l9rsfo.atlassian.net/jira/software/projects/SCRUM/boards/1/backlog?epics=visible&atlOrigin=eyJpIjoiZjI5ODdkNjkxZjNjNDkzMGExMmJiOWY5ZjcyYmJjNmUiLCJwIjoiaiJ9)
 
 ---
 
