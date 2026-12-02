@@ -1,4 +1,5 @@
 import { environment } from '../../../environments/environment';
+
 import {
   HttpClient,
   HttpResponse,
@@ -92,19 +93,17 @@ interface RescheduleAppointmentApiResponse {
   time: string;
   status: string;
   notes: string;
-
   dateAnterior: string;
   timeAnterior: string;
-
   dateNueva: string;
   timeNueva: string;
-
   mensaje: string;
 }
 
 interface ChangeAppointmentStatusApiRequest {
   status: string;
   notes: string;
+  cancellationReason?: string;
 }
 
 interface ChangeAppointmentStatusApiResponse {
@@ -115,13 +114,10 @@ interface ChangeAppointmentStatusApiResponse {
   doctor: string;
   date: string;
   time: string;
-
   statusAnterior: string;
   statusNuevo: string;
-
   status: string;
   notes: string;
-
   mensaje: string;
 }
 
@@ -130,74 +126,61 @@ export interface WeeklyAppointmentReport {
   weekEnd: string;
   total: number;
   attended: number;
-  statuses: { status: string; total: number }[];
+  statuses: {
+    status: string;
+    total: number;
+  }[];
 }
 
 @Injectable({
   providedIn: 'root',
 })
 export class AppointmentService {
-
-  private readonly http =
-    inject(HttpClient);
+  private readonly http = inject(HttpClient);
 
   private readonly apiUrl =
     `${environment.apiUrl}/api/appointments`;
 
-      getMonthlyReport(year: number): Observable<{ month: number; total: number }[]> {
-    return this.http.get<{ month: number; total: number }[]>(
+  getMonthlyReport(
+    year: number
+  ): Observable<{ month: number; total: number }[]> {
+    return this.http.get<
+      { month: number; total: number }[]
+    >(
       `${this.apiUrl}/reports/monthly`,
-      { params: { year } },
+      {
+        params: { year },
+      }
     );
   }
 
-    getWeeklyReport(date: string): Observable<WeeklyAppointmentReport> {
+  getWeeklyReport(
+    date: string
+  ): Observable<WeeklyAppointmentReport> {
     return this.http.get<WeeklyAppointmentReport>(
       `${this.apiUrl}/reports/weekly`,
-      { params: { date } },
+      {
+        params: { date },
+      }
     );
   }
 
   create(
     request: CreateAppointmentRequest
   ): Observable<CreatedAppointment> {
-
     const payload: CreateAppointmentApiRequest = {
-      numeroDocument:
-        request.documentNumber,
-
-      tipoDocument:
-        request.documentType,
-
-      nombres:
-        request.firstNames,
-
-      apellidos:
-        request.lastNames,
-
-      celular:
-        request.phone,
-
-      gender:
-        request.gender,
-
-      dateNacimiento:
-        request.birthDate,
-
-      correo:
-        request.email,
-
-      doctorId:
-        request.doctorId,
-
-      date:
-        request.date,
-
-      time:
-        request.time,
-
-      notes:
-        request.notes,
+      numeroDocument: request.documentNumber,
+      tipoDocument: request.documentType,
+      nombres: request.firstNames,
+      apellidos: request.lastNames,
+      celular: request.phone,
+      gender: request.gender,
+      dateNacimiento: request.birthDate,
+      correo: request.email,
+      doctorId: request.doctorId,
+      date: request.date,
+      time: request.time,
+      notes: request.notes,
     };
 
     return this.http
@@ -207,26 +190,13 @@ export class AppointmentService {
       )
       .pipe(
         map((response) => ({
-          id:
-            response.id,
-
-          documentNumber:
-            response.numeroDocument,
-
-          patientName:
-            response.nombrePatient,
-
-          doctorName:
-            response.nombreDoctor,
-
-          date:
-            response.date,
-
-          time:
-            response.time,
-
-          status:
-            response.status,
+          id: response.id,
+          documentNumber: response.numeroDocument,
+          patientName: response.nombrePatient,
+          doctorName: response.nombreDoctor,
+          date: response.date,
+          time: response.time,
+          status: response.status,
         }))
       );
   }
@@ -234,29 +204,24 @@ export class AppointmentService {
   getByPatientDocumentNumber(
     documentNumber: string
   ): Observable<PatientAppointment[]> {
-
     return this.http
       .get<
-        PatientAppointmentApiResponse[] |
-        PatientAppointmentWrapper
+        PatientAppointmentApiResponse[]
+        | PatientAppointmentWrapper
       >(
-        `${this.apiUrl}/patient/${encodeURIComponent(
-          documentNumber
-        )}`
+        `${this.apiUrl}/patient/${
+          encodeURIComponent(documentNumber)
+        }`
       )
       .pipe(
         map((response) => {
-
-          const appointments =
-            Array.isArray(response)
-              ? response
-              : response.value ?? [];
+          const appointments = Array.isArray(response)
+            ? response
+            : response.value ?? [];
 
           return appointments.map(
             (appointment) =>
-              this.mapAppointment(
-                appointment
-              )
+              this.mapAppointment(appointment)
           );
         })
       );
@@ -266,43 +231,28 @@ export class AppointmentService {
     doctorId: number,
     date: string
   ): Observable<DoctorAppointmentsResponse> {
-
     return this.http
       .get<DoctorAppointmentsApiResponse>(
         this.apiUrl,
         {
           params: {
-            doctorId:
-              doctorId.toString(),
-
+            doctorId: doctorId.toString(),
             date,
           },
         }
       )
       .pipe(
         map((response) => ({
-          doctorId:
-            response.doctorId,
-
-          doctorName:
-            response.doctor,
-
-          date:
-            response.date,
-
-          count:
-            response.cantidad,
-
-          appointments:
-            (
-              response.appointments ??
-              []
-            ).map(
-              (appointment) =>
-                this.mapAppointment(
-                  appointment
-                )
-            ),
+          doctorId: response.doctorId,
+          doctorName: response.doctor,
+          date: response.date,
+          count: response.cantidad,
+          appointments: (
+            response.appointments ?? []
+          ).map(
+            (appointment) =>
+              this.mapAppointment(appointment)
+          ),
         }))
       );
   }
@@ -311,19 +261,14 @@ export class AppointmentService {
     doctorId: number,
     date: string
   ): Observable<HttpResponse<Blob>> {
-
     return this.http.get(
       `${this.apiUrl}/export`,
       {
         params: {
-          doctorId:
-            doctorId.toString(),
-
+          doctorId: doctorId.toString(),
           date,
         },
-
         observe: 'response',
-
         responseType: 'blob',
       }
     );
@@ -333,21 +278,11 @@ export class AppointmentService {
     appointmentId: number,
     request: RescheduleAppointmentRequest
   ): Observable<RescheduledAppointment> {
-
-    const payload:
-      RescheduleAppointmentApiRequest = {
-
-      dateNueva:
-        request.newDate,
-
-      timeNueva:
-        request.newTime,
-
-      responsable:
-        request.responsible,
-
-      motivo:
-        request.reason,
+    const payload: RescheduleAppointmentApiRequest = {
+      dateNueva: request.newDate,
+      timeNueva: request.newTime,
+      responsable: request.responsible,
+      motivo: request.reason,
     };
 
     return this.http
@@ -357,47 +292,20 @@ export class AppointmentService {
       )
       .pipe(
         map((response) => ({
-          id:
-            response.id,
-
-          patientId:
-            response.patientId,
-
-          patientName:
-            response.patient,
-
-          doctorId:
-            response.doctorId,
-
-          doctorName:
-            response.doctor,
-
-          date:
-            response.date,
-
-          time:
-            response.time,
-
-          status:
-            response.status,
-
-          notes:
-            response.notes,
-
-          previousDate:
-            response.dateAnterior,
-
-          previousTime:
-            response.timeAnterior,
-
-          newDate:
-            response.dateNueva,
-
-          newTime:
-            response.timeNueva,
-
-          message:
-            response.mensaje,
+          id: response.id,
+          patientId: response.patientId,
+          patientName: response.patient,
+          doctorId: response.doctorId,
+          doctorName: response.doctor,
+          date: response.date,
+          time: response.time,
+          status: response.status,
+          notes: response.notes,
+          previousDate: response.dateAnterior,
+          previousTime: response.timeAnterior,
+          newDate: response.dateNueva,
+          newTime: response.timeNueva,
+          message: response.mensaje,
         }))
       );
   }
@@ -406,15 +314,10 @@ export class AppointmentService {
     appointmentId: number,
     request: ChangeAppointmentStatusRequest
   ): Observable<ChangedAppointmentStatus> {
-
-    const payload:
-      ChangeAppointmentStatusApiRequest = {
-
-      status:
-        request.status,
-
-      notes:
-        request.notes,
+    const payload: ChangeAppointmentStatusApiRequest = {
+      status: request.status,
+      notes: request.notes,
+      cancellationReason: request.cancellationReason,
     };
 
     return this.http
@@ -424,94 +327,50 @@ export class AppointmentService {
       )
       .pipe(
         map((response) => ({
-          id:
-            response.id,
-
-          patientId:
-            response.patientId,
-
-          patientName:
-            response.patient,
-
-          doctorId:
-            response.doctorId,
-
-          doctorName:
-            response.doctor,
-
-          date:
-            response.date,
-
-          time:
-            response.time,
-
-          previousStatus:
-            response.statusAnterior,
-
-          newStatus:
-            response.statusNuevo,
-
-          status:
-            response.status,
-
-          notes:
-            response.notes,
-
-          message:
-            response.mensaje,
+          id: response.id,
+          patientId: response.patientId,
+          patientName: response.patient,
+          doctorId: response.doctorId,
+          doctorName: response.doctor,
+          date: response.date,
+          time: response.time,
+          previousStatus: response.statusAnterior,
+          newStatus: response.statusNuevo,
+          status: response.status,
+          notes: response.notes,
+          message: response.mensaje,
         }))
       );
   }
 
   cancel(
     appointmentId: number,
-    reason: string
+    reason: string,
+    cancellationReason?: string
   ): Observable<ChangedAppointmentStatus> {
-
     return this.changeStatus(
       appointmentId,
       {
-        status:
-          'CANCELADA',
-
-        notes:
-          reason,
+        status: 'CANCELADA',
+        notes: reason,
+        cancellationReason,
       }
     );
   }
 
   private mapAppointment(
-    appointment:
-      PatientAppointmentApiResponse
+    appointment: PatientAppointmentApiResponse
   ): PatientAppointment {
-
     return {
-      id:
-        appointment.id,
-
-      patientId:
-        appointment.patientId,
-
-      patientName:
-        appointment.patient,
-
-      doctorId:
-        appointment.doctorId,
-
-      doctorName:
-        appointment.doctor,
-
-      date:
-        appointment.date,
-
-      time:
-        appointment.time,
-
-      status:
-        appointment.status,
-
-      notes:
-        appointment.notes ?? '',
+      id: appointment.id,
+      patientId: appointment.patientId,
+      patientName: appointment.patient,
+      doctorId: appointment.doctorId,
+      doctorName: appointment.doctor,
+      date: appointment.date,
+      time: appointment.time,
+      status: appointment.status,
+      notes: appointment.notes ?? '',
     };
   }
 }

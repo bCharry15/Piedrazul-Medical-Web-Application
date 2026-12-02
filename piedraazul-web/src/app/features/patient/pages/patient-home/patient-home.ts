@@ -1,3 +1,10 @@
+import { switchMap } from 'rxjs';
+import {
+  CancellationPolicy,
+  CancellationPolicyService,
+  CancellationReason,
+} from '../../../../core/services/cancellation-policy';
+
 import {
   CommonModule,
 } from '@angular/common';
@@ -5,6 +12,7 @@ import {
 import {
   ChangeDetectorRef,
   Component,
+  HostListener,
   OnInit,
   inject,
 } from '@angular/core';
@@ -73,6 +81,69 @@ import {
 })
 export class PatientHome
   implements OnInit {
+
+  private readonly policyService = inject(CancellationPolicyService);
+
+  cancellationPolicy: CancellationPolicy | null = null;
+  cancellationPolicyError = '';
+  cancellationCategory: CancellationReason | '' = '';
+
+  get cancellationWindowMessage(): string {
+    const hours = this.cancellationPolicy?.minimumHours;
+
+    if (hours === undefined) {
+      return this.text(
+        'Consultando política de cancelación…',
+        'Loading cancellation policy…'
+      );
+    }
+
+    return this.text(
+      'La cita solo puede cancelarse con al menos ' + hours + ' horas de anticipación.',
+      'Appointments can only be cancelled at least ' + hours + ' hours in advance.'
+    );
+  }
+
+  get validCancellationReason(): boolean {
+    return !!this.cancellationCategory
+      && !!this.cancellationPolicy?.reasons.includes(this.cancellationCategory)
+      && (
+        this.cancellationCategory !== 'OTRO'
+        || !!this.cancellationReason.trim()
+      );
+  }
+
+  reasonLabel(reason: CancellationReason): string {
+    const labels = {
+      VIAJE: { es: 'Viaje', en: 'Travel' },
+      SALUD: { es: 'Salud', en: 'Health' },
+      TRABAJO: { es: 'Trabajo', en: 'Work' },
+      OTRO: { es: 'Otro', en: 'Other' },
+    };
+
+    return this.text(labels[reason].es, labels[reason].en);
+  }
+
+  @HostListener('window:focus')
+  refreshCancellationPolicy(): void {
+    this.policyService.get().subscribe({
+      next: (policy) => {
+        this.cancellationPolicy = policy;
+        this.cancellationPolicyError = '';
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.cancellationPolicy = null;
+
+        this.cancellationPolicyError = this.text(
+          'No fue posible consultar la política. Pulsa Actualizar para volver a intentar.',
+          'Could not load the cancellation policy. Press Refresh to retry.'
+        );
+
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
 
   // HTTP callbacks must notify Angular's zoneless change detection.
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -221,6 +292,7 @@ export class PatientHome
   ngOnInit():
     void {
 
+    this.refreshCancellationPolicy();
     this.loadPatientProfile();
 
     this.loadDoctors();
@@ -581,6 +653,7 @@ export class PatientHome
   loadAppointments(
     documentNumber?: string
   ): void {
+    this.refreshCancellationPolicy();
 
     const document =
       documentNumber ??
@@ -1321,239 +1394,139 @@ export class PatientHome
    */
 
 
-  canCancel(
-    appointment:
-      PatientAppointment
-  ): boolean {
+  canCancel(appointment: PatientAppointment): boolean {
+    if (!this.cancellationPolicy) {
+      return false;
+    }
 
     const cancellableStatus = [
       'PROGRAMADA',
       'CONFIRMADA',
       'PENDIENTE',
-    ].includes(
-      appointment.status
-    );
+    ].includes(appointment.status);
 
-    if (!cancellableStatus) {
+    const date = this.appointmentDateTime(appointment);
+
+    if (!cancellableStatus || !date) {
       return false;
     }
 
-    const appointmentDate =
-      this.appointmentDateTime(appointment);
+    const remainingMilliseconds = date.getTime() - Date.now();
+    const requiredMilliseconds =
+      this.cancellationPolicy.minimumHours * 60 * 60 * 1000;
 
-    if (!appointmentDate) {
-      return false;
-    }
-
-    const hoursUntilAppointment =
-      appointmentDate.getTime() - Date.now();
-
-    return hoursUntilAppointment >= 48 * 60 * 60 * 1000;
+    return remainingMilliseconds >= requiredMilliseconds;
   }
 
-
-  isCancellationWindowClosed(
-    appointment:
-      PatientAppointment
-  ): boolean {
+  isCancellationWindowClosed(appointment: PatientAppointment): boolean {
+    if (!this.cancellationPolicy) {
+      return false;
+    }
 
     const cancellableStatus = [
       'PROGRAMADA',
       'CONFIRMADA',
       'PENDIENTE',
-    ].includes(
-      appointment.status
-    );
+    ].includes(appointment.status);
 
-    if (!cancellableStatus) {
+    const date = this.appointmentDateTime(appointment);
+
+    if (!cancellableStatus || !date) {
       return false;
     }
 
-    const appointmentDate =
-      this.appointmentDateTime(appointment);
+    const remainingMilliseconds = date.getTime() - Date.now();
+    const requiredMilliseconds =
+      this.cancellationPolicy.minimumHours * 60 * 60 * 1000;
 
-    if (!appointmentDate) {
-      return false;
-    }
-
-    const hoursUntilAppointment =
-      appointmentDate.getTime() - Date.now();
-
-    return (
-      hoursUntilAppointment >= 0 &&
-      hoursUntilAppointment < 48 * 60 * 60 * 1000
-    );
+    return remainingMilliseconds >= 0
+      && remainingMilliseconds < requiredMilliseconds;
   }
 
-
-  startCancellation(
-    appointment:
-      PatientAppointment
-  ): void {
-
-    if (
-      !this.canCancel(
-        appointment
-      )
-    ) {
+  startCancellation(appointment: PatientAppointment): void {
+    if (!this.canCancel(appointment)) {
       return;
     }
-
 
     this.cancelReschedule();
+    this.appointmentActionSuccess = '';
+    this.appointmentActionError = '';
+    this.cancellingAppointment = appointment;
+    this.cancellationCategory = '';
+    this.cancellationReason = '';
+    this.cancellationError = '';
+    this.cancelling = false;
 
-    this.appointmentActionSuccess =
-      '';
-
-    this.appointmentActionError =
-      '';
-
-    this.cancellingAppointment =
-      appointment;
-
-    this.cancellationReason =
-      '';
-
-    this.cancellationError =
-      '';
-
-    this.cancelling =
-      false;
-
-
-    setTimeout(
-      () => {
-
-        this.scrollToSection(
-          'cancel-panel'
-        );
-      },
-      50
-    );
+    setTimeout(() => {
+      this.scrollToSection('cancel-panel');
+    }, 50);
   }
 
-
-  cancelCancellation():
-    void {
-
-    this.cancellingAppointment =
-      null;
-
-    this.cancellationReason =
-      '';
-
-    this.cancellationError =
-      '';
-
-    this.cancelling =
-      false;
+  cancelCancellation(): void {
+    this.cancellingAppointment = null;
+    this.cancellationCategory = '';
+    this.cancellationReason = '';
+    this.cancellationError = '';
+    this.cancelling = false;
   }
 
-
-  confirmCancellation():
-    void {
-
+  confirmCancellation(): void {
     if (
       !this.cancellingAppointment
+      || !this.validCancellationReason
+      || this.cancelling
     ) {
       return;
     }
 
-    if (
-      !this.canCancel(
-        this.cancellingAppointment
-      )
-    ) {
-      this.cancellationError =
-        this.text(
-          'La cita solo puede cancelarse con al menos 48 horas de anticipación.',
-          'Appointments can only be cancelled at least 48 hours in advance.'
-        );
-      return;
-    }
+    const appointmentId = this.cancellingAppointment.id;
+    const category = this.cancellationCategory as CancellationReason;
+    const description = category === 'OTRO'
+      ? this.cancellationReason.trim()
+      : '';
 
+    this.cancelling = true;
+    this.cancellationError = '';
+    this.appointmentActionSuccess = '';
+    this.appointmentActionError = '';
 
-    const reason =
-      this.cancellationReason
-        .trim();
+    this.policyService.get()
+      .pipe(
+        switchMap((policy) => {
+          this.cancellationPolicy = policy;
 
-    if (!reason) {
-      return;
-    }
-
-
-    this.cancelling =
-      true;
-
-    this.cancellationError =
-      '';
-
-    this.appointmentActionSuccess =
-      '';
-
-    this.appointmentActionError =
-      '';
-
-
-    const appointmentId =
-      this.cancellingAppointment
-        .id;
-
-
-    this.appointmentService
-      .cancel(
-        appointmentId,
-        reason
+          return this.appointmentService.cancel(
+            appointmentId,
+            description,
+            category
+          );
+        })
       )
       .subscribe({
+        next: () => {
+          this.cancelCancellation();
 
-        next:
-          () => {
-            this.changeDetector.markForCheck();
+          this.appointmentActionSuccess =
+            this.i18n.t('cancellationSuccess');
 
-            this.cancelling =
-              false;
+          if (this.patient) {
+            this.loadAppointments(this.patient.documentNumber);
+          }
 
-            this.appointmentActionSuccess =
-              this.i18n.t(
-                'cancellationSuccess'
-              );
+          this.refreshAvailability();
+          this.changeDetector.markForCheck();
+        },
+        error: (error) => {
+          this.cancelling = false;
 
-            this.cancelCancellation();
+          this.cancellationError = this.extractErrorMessage(
+            error,
+            this.i18n.t('couldNotCancelAppointment')
+          );
 
-            if (
-              this.patient
-            ) {
-
-              this.loadAppointments(
-                this.patient
-                  .documentNumber
-              );
-            }
-
-            this.refreshAvailability();
-          },
-
-
-        error:
-          (error) => {
-            this.changeDetector.markForCheck();
-
-            console.error(
-              error
-            );
-
-            this.cancelling =
-              false;
-
-            this.cancellationError =
-              this.extractErrorMessage(
-                error,
-                this.i18n.t(
-                  'couldNotCancelAppointment'
-                )
-              );
-          },
+          this.refreshCancellationPolicy();
+          this.changeDetector.markForCheck();
+        },
       });
   }
 
@@ -1647,7 +1620,7 @@ export class PatientHome
 
     const value =
       new Date(
-        `${appointment.date}T${appointment.time}`
+        `${appointment.date}T${appointment.time}-05:00`
       );
 
 

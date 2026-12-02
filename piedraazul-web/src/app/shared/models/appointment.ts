@@ -73,6 +73,7 @@ export interface RescheduledAppointment {
 export interface ChangeAppointmentStatusRequest {
   status: string;
   notes: string;
+  cancellationReason?: string;
 }
 
 export interface ChangedAppointmentStatus {
