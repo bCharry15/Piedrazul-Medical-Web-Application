@@ -1484,6 +1484,16 @@
 
         </header>
 
+        <p aria-live="polite">
+  {{ cancellationWindowMessage }}
+</p>
+
+@if (cancellationPolicyError) {
+  <p role="alert" class="message error-message">
+    {{ cancellationPolicyError }}
+  </p>
+}
+
 
         @if (appointmentActionSuccess) {
 
@@ -1737,12 +1747,7 @@
                   )
                 ) {
                   <p class="message error-message">
-                    {{
-                      text(
-                        'La cita solo puede cancelarse con al menos 48 horas de anticipación.',
-                        'Appointments can only be cancelled at least 48 hours in advance.'
-                      )
-                    }}
+                    {{ cancellationWindowMessage }}
                   </p>
                 }
 
@@ -2190,27 +2195,52 @@
 
 
             <div class="form-field">
+  <label for="cancellationReason">
+    {{ i18n.t('cancellationReason') }}
+  </label>
 
-              <label for="cancellationReason">
-                {{
-                  i18n.t(
-                    'cancellationReason'
-                  )
-                }}
-              </label>
+  <select
+    id="cancellationReason"
+    [(ngModel)]="cancellationCategory"
+    (ngModelChange)="cancellationReason = ''"
+    [disabled]="cancelling"
+    required
+  >
+    <option value="" disabled>
+      {{ text('Selecciona un motivo', 'Select a reason') }}
+    </option>
 
-              <textarea
-                id="cancellationReason"
-                rows="4"
-                [(ngModel)]="cancellationReason"
-                [placeholder]="
-                  i18n.t(
-                    'cancellationReasonPlaceholder'
-                  )
-                "
-              ></textarea>
+    @for (
+      reason of cancellationPolicy?.reasons ?? [];
+      track reason
+    ) {
+      <option [value]="reason">
+        {{ reasonLabel(reason) }}
+      </option>
+    }
+  </select>
 
-            </div>
+  @if (cancellationCategory === 'OTRO') {
+    <label for="otherCancellationReason">
+      {{
+        text(
+          'Escribe el motivo (obligatorio)',
+          'Describe the reason (required)'
+        )
+      }}
+    </label>
+
+    <textarea
+      id="otherCancellationReason"
+      rows="4"
+      [(ngModel)]="cancellationReason"
+      [disabled]="cancelling"
+      required
+    ></textarea>
+  }
+
+  <p>{{ cancellationWindowMessage }}</p>
+</div>
 
 
             @if (cancellationError) {
@@ -2229,10 +2259,7 @@
                 type="button"
                 class="danger-button danger-button-strong"
                 (click)="confirmCancellation()"
-                [disabled]="
-                  cancelling ||
-                  !cancellationReason.trim()
-                "
+                [disabled]="cancelling || !validCancellationReason"
               >
                 {{
                   cancelling

@@ -97,6 +97,14 @@
           </span>
         </a>
 
+        <a class="sidebar-link" href="#politica-cancelacion">
+  {{
+    i18n.language() === 'es'
+      ? 'Política de cancelación'
+      : 'Cancellation policy'
+  }}
+</a>
+
         <a class="sidebar-link" href="#monitoreo">
           {{ i18n.language() === 'es' ? 'Monitoreo del sistema' : 'System monitoring' }}
         </a>
@@ -2226,7 +2234,9 @@
 
       }
 
-      <app-monitoring-panel id="monitoreo" />
+      <<app-cancellation-policy-panel id="politica-cancelacion" />
+
+<app-monitoring-panel id="monitoreo" />
 
     </div>
 

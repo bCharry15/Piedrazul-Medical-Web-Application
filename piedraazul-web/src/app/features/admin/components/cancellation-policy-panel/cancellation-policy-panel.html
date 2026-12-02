@@ -1,0 +1,102 @@
+<section
+  class="policy"
+  aria-labelledby="policy-title"
+  [attr.aria-busy]="loading() || saving()"
+>
+  <h2 id="policy-title">
+    {{ text('Política de cancelación', 'Cancellation policy') }}
+  </h2>
+
+  <p>
+    {{
+      text(
+        'Configura con cuántas horas de anticipación puede cancelar una cita el paciente. Los cambios se aplican al guardar.',
+        'Configure how many hours in advance a patient may cancel an appointment. Changes apply when saved.'
+      )
+    }}
+  </p>
+
+  @if (savedHours() !== null) {
+    <p>
+      {{ text('Plazo vigente:', 'Current notice:') }}
+
+      <strong>
+        {{ savedHours() }}
+        {{ text('horas', 'hours') }}
+      </strong>
+    </p>
+  }
+
+  <form (ngSubmit)="save()">
+    <label for="minimum-cancellation-hours">
+      {{
+        text(
+          'Anticipación mínima en horas',
+          'Minimum notice in hours'
+        )
+      }}
+    </label>
+
+    <input
+      id="minimum-cancellation-hours"
+      name="minimumHours"
+      type="number"
+      min="0"
+      max="2147483647"
+      step="1"
+      required
+      [ngModel]="hours()"
+      (ngModelChange)="hours.set($event)"
+      [disabled]="loading() || saving()"
+      aria-describedby="hours-help"
+    />
+
+    <small id="hours-help">
+      {{
+        text(
+          'Ingresa un número entero igual o mayor que cero. Con 0 se permite cancelar hasta la hora de la cita.',
+          'Enter a nonnegative integer. Zero allows cancellation up to the appointment time.'
+        )
+      }}
+    </small>
+
+    <div class="actions">
+      <button
+        type="submit"
+        [disabled]="
+          !valid
+          || savedHours() === null
+          || loading()
+          || saving()
+        "
+      >
+        {{
+          saving()
+            ? text('Guardando…', 'Saving…')
+            : text('Guardar política', 'Save policy')
+        }}
+      </button>
+
+      <button
+        type="button"
+        class="secondary"
+        (click)="load()"
+        [disabled]="loading() || saving()"
+      >
+        {{ text('Actualizar', 'Refresh') }}
+      </button>
+    </div>
+  </form>
+
+  @if (error()) {
+    <p role="alert" class="error">
+      {{ error() }}
+    </p>
+  }
+
+  @if (success()) {
+    <p role="status" class="success">
+      {{ success() }}
+    </p>
+  }
+</section>

@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { MonitoringPanel } from '../../components/monitoring-panel/monitoring-panel';
-
+import {
+  CancellationPolicyPanel,
+} from '../../components/cancellation-policy-panel/cancellation-policy-panel';
 import {
   ChangeDetectorRef,
   Component,
@@ -42,10 +44,11 @@ import {
 
 @Component({
   imports: [
-    CommonModule,
-    FormsModule,
-    MonitoringPanel,
-  ],
+  CommonModule,
+  FormsModule,
+  MonitoringPanel,
+  CancellationPolicyPanel,
+],
 
   selector: 'app-admin-home',
 
