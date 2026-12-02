@@ -1,68 +1,105 @@
 package co.edu.unicauca.piedraazul.agenda.appointments.internal.application.usecase;
-import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.service.AppointmentStatusStateService;
+
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import co.edu.unicauca.piedraazul.agenda.appointments.internal.application.dto.ChangeAppointmentStatusRequest;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.application.port.in.ChangeAppointmentStatusUseCase;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.application.port.out.FindAppointmentsPort;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.model.Appointment;
-import co.edu.unicauca.piedraazul.agenda.appointments.internal.application.dto.ChangeAppointmentStatusRequest;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.model.AppointmentStatus;
+import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.service.AppointmentStatusStateService;
+import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.service.CancellationRule;
 import jakarta.transaction.Transactional;
 
 @Service
-public class ChangeAppointmentStatusService implements ChangeAppointmentStatusUseCase {
-
-    private static final ZoneId CLINIC_ZONE = ZoneId.of("America/Bogota");
+public class ChangeAppointmentStatusService
+        implements ChangeAppointmentStatusUseCase {
 
     private final AppointmentStatusStateService appointmentStatusStateService;
     private final FindAppointmentsPort findAppointmentsPort;
+    private final CancellationPolicyService cancellationPolicy;
+    private final Clock clinicClock;
 
-    public ChangeAppointmentStatusService(FindAppointmentsPort findAppointmentsPort, AppointmentStatusStateService appointmentStatusStateService) {
+    public ChangeAppointmentStatusService(
+            FindAppointmentsPort findAppointmentsPort,
+            AppointmentStatusStateService appointmentStatusStateService,
+            CancellationPolicyService cancellationPolicy,
+            Clock clinicClock) {
+
         this.findAppointmentsPort = findAppointmentsPort;
         this.appointmentStatusStateService = appointmentStatusStateService;
+        this.cancellationPolicy = cancellationPolicy;
+        this.clinicClock = clinicClock;
     }
 
     @Override
     @Transactional
-    public Map<String, Object> changeStatus(Long appointmentId, ChangeAppointmentStatusRequest request) {
+    public Map<String, Object> changeStatus(
+            Long appointmentId,
+            ChangeAppointmentStatusRequest request) {
+
         validateIdAppointment(appointmentId);
         validateRequest(request);
 
-        Appointment appointment = findAppointmentsPort.findById(appointmentId)
+        Appointment appointment = findAppointmentsPort
+                .findById(appointmentId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "No existe una cita con id: " + appointmentId
                 ));
 
-        AppointmentStatus newStatus = convertStatus(request.getStatus());
+        AppointmentStatus newStatus =
+                convertStatus(request.getStatus());
 
-        validateStatusChange(appointment.getStatus(), newStatus);
+        validateStatusChange(
+                appointment.getStatus(),
+                newStatus
+        );
 
-        validateCancellationReason(newStatus, request.getNotes());
+        validateCancellationReason(
+                newStatus,
+                request.getNotes()
+        );
 
         if (newStatus == AppointmentStatus.CANCELADA) {
-    validateCancellationAnticipation(appointment);
+            validateCancellationAnticipation(appointment);
         }
 
-        AppointmentStatus previousStatus = appointment.getStatus();
+        AppointmentStatus previousStatus =
+                appointment.getStatus();
 
         appointment.setStatus(newStatus);
 
-        if (request.getNotes() != null && !request.getNotes().trim().isEmpty()) {
-            appointment.setNotes(buildStatusChangeNotes(appointment.getNotes(), previousStatus, newStatus, request.getNotes()));
+        if (request.getNotes() != null
+                && !request.getNotes().trim().isEmpty()) {
+
+            appointment.setNotes(
+                    buildStatusChangeNotes(
+                            appointment.getNotes(),
+                            previousStatus,
+                            newStatus,
+                            request.getNotes()
+                    )
+            );
         }
 
-        Appointment updatedAppointment = findAppointmentsPort.save(appointment);
+        Appointment updatedAppointment =
+                findAppointmentsPort.save(appointment);
 
-        Map<String, Object> response = convertAppointmentToMap(updatedAppointment);
-        response.put("mensaje", "Estado de la cita actualizado correctamente.");
+        Map<String, Object> response =
+                convertAppointmentToMap(updatedAppointment);
+
+        response.put(
+                "mensaje",
+                "Estado de la cita actualizado correctamente."
+        );
+
         response.put("statusAnterior", previousStatus.name());
         response.put("statusNuevo", newStatus.name());
 
@@ -78,8 +115,13 @@ public class ChangeAppointmentStatusService implements ChangeAppointmentStatusUs
         }
     }
 
-    private void validateRequest(ChangeAppointmentStatusRequest request) {
-        if (request == null || request.getStatus() == null || request.getStatus().trim().isEmpty()) {
+    private void validateRequest(
+            ChangeAppointmentStatusRequest request) {
+
+        if (request == null
+                || request.getStatus() == null
+                || request.getStatus().trim().isEmpty()) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "El nuevo estado de la cita es obligatorio."
@@ -89,38 +131,51 @@ public class ChangeAppointmentStatusService implements ChangeAppointmentStatusUs
 
     private AppointmentStatus convertStatus(String status) {
         try {
-            return AppointmentStatus.valueOf(status.trim().toUpperCase());
-        } catch (Exception ex) {
+            return AppointmentStatus.valueOf(
+                    status.trim().toUpperCase()
+            );
+        } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Estado inválido. Valores permitidos: CONFIRMADA, ATENDIDA, CANCELADA, NO_VINO, COMPLETADA."
+                    "Estado inválido. Valores permitidos: "
+                            + "CONFIRMADA, ATENDIDA, CANCELADA, "
+                            + "NO_VINO, COMPLETADA."
             );
         }
     }
 
-    private void validateStatusChange(AppointmentStatus currentStatus, AppointmentStatus newStatus) {
-        if (newStatus == AppointmentStatus.PROGRAMADA || newStatus == AppointmentStatus.PENDIENTE) {
+    private void validateStatusChange(
+            AppointmentStatus currentStatus,
+            AppointmentStatus newStatus) {
+
+        if (newStatus == AppointmentStatus.PROGRAMADA
+                || newStatus == AppointmentStatus.PENDIENTE) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "No se permite devolver una cita a estado PROGRAMADA o PENDIENTE desde este endpoint."
+                    "No se permite devolver una cita a estado "
+                            + "PROGRAMADA o PENDIENTE desde este endpoint."
             );
         }
 
         if (currentStatus == AppointmentStatus.ATENDIDA
-            || currentStatus == AppointmentStatus.COMPLETADA
-            || currentStatus == AppointmentStatus.CANCELADA
-            || currentStatus == AppointmentStatus.NO_VINO) {
+                || currentStatus == AppointmentStatus.COMPLETADA
+                || currentStatus == AppointmentStatus.CANCELADA
+                || currentStatus == AppointmentStatus.NO_VINO) {
+
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "La cita ya está en un estado final y no puede ser modificada."
+                    "La cita ya está en un estado final "
+                            + "y no puede ser modificada."
             );
         }
 
         if (newStatus != AppointmentStatus.CONFIRMADA
-            && newStatus != AppointmentStatus.ATENDIDA
-            && newStatus != AppointmentStatus.COMPLETADA
-            && newStatus != AppointmentStatus.CANCELADA
-            && newStatus != AppointmentStatus.NO_VINO) {
+                && newStatus != AppointmentStatus.ATENDIDA
+                && newStatus != AppointmentStatus.COMPLETADA
+                && newStatus != AppointmentStatus.CANCELADA
+                && newStatus != AppointmentStatus.NO_VINO) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Estado no permitido para cambio de cita."
@@ -128,18 +183,59 @@ public class ChangeAppointmentStatusService implements ChangeAppointmentStatusUs
         }
     }
 
-    private String buildStatusChangeNotes(String currentNotes,
-                                          AppointmentStatus previousStatus,
-                                          AppointmentStatus newStatus,
-                                          String newNotes) {
-        String baseNotes = currentNotes == null ? "" : currentNotes.trim();
+    private void validateCancellationReason(
+            AppointmentStatus newStatus,
+            String notes) {
 
-        String changeText = "Cambio de estado de "
-                + previousStatus.name()
-                + " a "
-                + newStatus.name()
-                + ". Observación: "
-                + newNotes.trim();
+        if (newStatus == AppointmentStatus.CANCELADA
+                && (notes == null || notes.isBlank())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Debe proporcionar un motivo para cancelar la cita."
+            );
+        }
+    }
+
+    private void validateCancellationAnticipation(
+            Appointment appointment) {
+
+        int hours = cancellationPolicy.minimumHours();
+
+        boolean allowed = CancellationRule.allows(
+                appointment.getDate()
+                        .atTime(appointment.getTime()),
+                clinicClock,
+                hours
+        );
+
+        if (!allowed) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La cita solo puede cancelarse con al menos "
+                            + hours
+                            + " horas de anticipación."
+            );
+        }
+    }
+
+    private String buildStatusChangeNotes(
+            String currentNotes,
+            AppointmentStatus previousStatus,
+            AppointmentStatus newStatus,
+            String newNotes) {
+
+        String baseNotes = currentNotes == null
+                ? ""
+                : currentNotes.trim();
+
+        String changeText =
+                "Cambio de estado de "
+                        + previousStatus.name()
+                        + " a "
+                        + newStatus.name()
+                        + ". Observación: "
+                        + newNotes.trim();
 
         if (baseNotes.isBlank()) {
             return changeText;
@@ -148,7 +244,9 @@ public class ChangeAppointmentStatusService implements ChangeAppointmentStatusUs
         return baseNotes + " | " + changeText;
     }
 
-    private Map<String, Object> convertAppointmentToMap(Appointment appointment) {
+    private Map<String, Object> convertAppointmentToMap(
+            Appointment appointment) {
+
         Map<String, Object> response = new HashMap<>();
 
         response.put("id", appointment.getId());
@@ -164,34 +262,4 @@ public class ChangeAppointmentStatusService implements ChangeAppointmentStatusUs
 
         return response;
     }
-
-    private void validateCancellationReason(
-        AppointmentStatus newStatus,
-        String notes) {
-
-    if (newStatus == AppointmentStatus.CANCELADA
-            && (notes == null || notes.isBlank())) {
-
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Debe proporcionar un motivo para cancelar la cita."
-        );
-    }
-}
-
-private void validateCancellationAnticipation(Appointment appointment) {
-
-    LocalDateTime appointmentDateTime =
-            appointment.getDate().atTime(appointment.getTime());
-
-    LocalDateTime minimumAllowed =
-            LocalDateTime.now(CLINIC_ZONE).plusHours(48);
-
-    if (appointmentDateTime.isBefore(minimumAllowed)) {
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "La cita solo puede cancelarse con al menos 48 horas de anticipación."
-        );
-    }
-}
 }
