@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -13,6 +15,7 @@ import co.edu.unicauca.piedraazul.agenda.appointments.internal.application.port.
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.application.port.out.FindAppointmentsPort;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.model.Appointment;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.model.AppointmentStatus;
+import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.model.CancellationReason;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.service.AppointmentStatusStateService;
 import co.edu.unicauca.piedraazul.agenda.appointments.internal.domain.service.CancellationRule;
 import jakarta.transaction.Transactional;
@@ -57,34 +60,39 @@ public class ChangeAppointmentStatusService
         AppointmentStatus newStatus =
                 convertStatus(request.getStatus());
 
+        validatePatientAccess(appointment, newStatus);
+
         validateStatusChange(
                 appointment.getStatus(),
                 newStatus
         );
 
-        validateCancellationReason(
-                newStatus,
-                request.getNotes()
-        );
+        String effectiveNotes = request.getNotes();
 
         if (newStatus == AppointmentStatus.CANCELADA) {
+            effectiveNotes = resolveCancellationReason(request);
+
+            if (effectiveNotes == null || effectiveNotes.isBlank()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Debe proporcionar un motivo para cancelar la cita."
+                );
+            }
+
             validateCancellationAnticipation(appointment);
         }
 
-        AppointmentStatus previousStatus =
-                appointment.getStatus();
+        AppointmentStatus previousStatus = appointment.getStatus();
 
         appointment.setStatus(newStatus);
 
-        if (request.getNotes() != null
-                && !request.getNotes().trim().isEmpty()) {
-
+        if (effectiveNotes != null && !effectiveNotes.isBlank()) {
             appointment.setNotes(
                     buildStatusChangeNotes(
                             appointment.getNotes(),
                             previousStatus,
                             newStatus,
-                            request.getNotes()
+                            effectiveNotes
                     )
             );
         }
@@ -144,6 +152,53 @@ public class ChangeAppointmentStatusService
         }
     }
 
+    private boolean isPatient() {
+        var authentication = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+
+        return authentication != null
+                && authentication.getAuthorities()
+                        .stream()
+                        .anyMatch(authority ->
+                                "ROLE_PATIENT".equals(
+                                        authority.getAuthority()
+                                )
+                        );
+    }
+
+    private void validatePatientAccess(
+            Appointment appointment,
+            AppointmentStatus newStatus) {
+
+        if (!isPatient()) {
+            return;
+        }
+
+        var authentication = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+
+        String username = null;
+
+        if (authentication instanceof JwtAuthenticationToken token) {
+            username = token.getToken()
+                    .getClaimAsString("preferred_username");
+        }
+
+        if (username == null
+                || !username.equals(
+                        appointment.getPatient().getUsername()
+                )
+                || newStatus != AppointmentStatus.CANCELADA) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Solo puede cancelar citas de su propio perfil de paciente."
+            );
+        }
+    }
+
     private void validateStatusChange(
             AppointmentStatus currentStatus,
             AppointmentStatus newStatus) {
@@ -183,18 +238,50 @@ public class ChangeAppointmentStatusService
         }
     }
 
-    private void validateCancellationReason(
-            AppointmentStatus newStatus,
-            String notes) {
+    private String resolveCancellationReason(
+            ChangeAppointmentStatusRequest request) {
 
-        if (newStatus == AppointmentStatus.CANCELADA
-                && (notes == null || notes.isBlank())) {
+        String code = request.getCancellationReason();
 
+        if (code == null || code.isBlank()) {
+            if (isPatient()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Seleccione un motivo: Viaje, Salud, Trabajo u Otro."
+                );
+            }
+
+            // Conserva el flujo de observaciones del personal.
+            return request.getNotes();
+        }
+
+        CancellationReason reason;
+
+        try {
+            reason = CancellationReason.valueOf(code);
+        } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Debe proporcionar un motivo para cancelar la cita."
+                    "Motivo inválido. Seleccione Viaje, Salud, Trabajo u Otro."
             );
         }
+
+        if (reason == CancellationReason.OTRO) {
+            if (request.getNotes() == null
+                    || request.getNotes().isBlank()) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Debe escribir el motivo cuando selecciona Otro."
+                );
+            }
+
+            return reason.getLabel()
+                    + ": "
+                    + request.getNotes().trim();
+        }
+
+        return reason.getLabel();
     }
 
     private void validateCancellationAnticipation(
