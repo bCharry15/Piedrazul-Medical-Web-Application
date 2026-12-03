@@ -18,7 +18,9 @@ import {
 } from '../../../../core/i18n/language';
 
 import {
-  AppointmentService,type WeeklyAppointmentReport
+  AppointmentService,
+  type AppointmentExportFormat,
+  type WeeklyAppointmentReport,
 } from '../../../../core/services/appointment';
 
 import {
@@ -211,57 +213,66 @@ export class DoctorHome
 
 
   exportingSchedule = false;
+  exportFormat: AppointmentExportFormat = 'csv';
 
-exportSchedule(): void {
-  if (!this.doctor || !this.selectedDate || this.exportingSchedule) {
-    return;
-  }
+  exportSchedule(): void {
+    if (
+      !this.doctor ||
+      !this.selectedDate ||
+      this.exportingSchedule ||
+      this.loadingAppointments
+    ) {
+      return;
+    }
 
-  const doctorId = this.doctor.id;
-  const date = this.selectedDate;
+    // Conserva los filtros y el formato de esta descarga.
+    const doctorId = this.doctor.id;
+    const date = this.selectedDate;
+    const format = this.exportFormat;
 
-  this.exportingSchedule = true;
-  this.error = '';
+    this.exportingSchedule = true;
+    this.error = '';
 
-  this.appointmentService
-    .exportByDoctorAndDate(doctorId, date)
-    .subscribe({
-      next: (response) => {
-        const blob = response.body;
+    this.appointmentService
+      .exportByDoctorAndDate(doctorId, date, format)
+      .subscribe({
+        next: (response) => {
+          const blob = response.body;
 
-        if (blob) {
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
+          if (blob && blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
 
-          link.href = url;
-          link.download = `appointments_doctor_${doctorId}_${date}.csv`;
+            link.href = url;
+            link.download =
+              `appointments_doctor_${doctorId}_${date}.${format}`;
 
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
 
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } else {
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } else {
+            this.error = this.text(
+              'La exportación no devolvió un archivo.',
+              'The export did not return a file.'
+            );
+          }
+
+          this.exportingSchedule = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
           this.error = this.text(
-            'La exportación no devolvió un archivo.',
-            'The export did not return a file.'
+            'No se pudo exportar la agenda. Verifica tus permisos e inténtalo nuevamente.',
+            'Could not export the schedule. Check your permissions and try again.'
           );
-        }
 
-        this.exportingSchedule = false;
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.error = this.text(
-          'No se pudo exportar la agenda.',
-          'Could not export the schedule.'
-        );
-
-        this.exportingSchedule = false;
-        this.cdr.detectChanges();
-      },
-    });
-}
+          this.exportingSchedule = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
 
 
   ngOnInit():

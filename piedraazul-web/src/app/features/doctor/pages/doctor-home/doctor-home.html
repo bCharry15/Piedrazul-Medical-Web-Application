@@ -1163,23 +1163,32 @@
                 {{ i18n.t('refresh') }}
               </button>
 
-              <button
-  type="button"
-  class="secondary-button"
-  (click)="exportSchedule()"
-  [disabled]="
-    exportingSchedule ||
-    loadingAppointments ||
-    !doctor ||
-    !selectedDate
-  "
->
-  {{
-    exportingSchedule
-      ? text('Exportando…', 'Exporting…')
-      : text('Exportar CSV', 'Export CSV')
-  }}
-</button>
+              <div class="export-controls">
+  <label class="export-format-field">
+    <span>{{ text('Formato de exportación', 'Export format') }}</span>
+    <select
+      [(ngModel)]="exportFormat"
+      [ngModelOptions]="{ standalone: true }"
+      [disabled]="exportingSchedule || loadingAppointments"
+    >
+      <option value="csv">CSV</option>
+      <option value="xlsx">Excel (.xlsx)</option>
+      <option value="pdf">PDF</option>
+    </select>
+  </label>
+  <button
+    type="button"
+    class="secondary-button"
+    (click)="exportSchedule()"
+    [disabled]="exportingSchedule || loadingAppointments || !doctor || !selectedDate"
+  >
+    {{
+      exportingSchedule
+        ? text('Exportando…', 'Exporting…')
+        : text('Exportar agenda', 'Export schedule')
+    }}
+  </button>
+</div>
 
             </header>
 
