@@ -26,6 +26,8 @@ import {
   RescheduledAppointment,
 } from '../../shared/models/appointment';
 
+export type AppointmentExportFormat = 'csv' | 'xlsx' | 'pdf';
+
 interface CreateAppointmentApiRequest {
   numeroDocument: string;
   tipoDocument: string;
@@ -257,9 +259,10 @@ export class AppointmentService {
       );
   }
 
-  exportByDoctorAndDate(
+    exportByDoctorAndDate(
     doctorId: number,
-    date: string
+    date: string,
+    format: AppointmentExportFormat = 'csv'
   ): Observable<HttpResponse<Blob>> {
     return this.http.get(
       `${this.apiUrl}/export`,
@@ -267,6 +270,7 @@ export class AppointmentService {
         params: {
           doctorId: doctorId.toString(),
           date,
+          format,
         },
         observe: 'response',
         responseType: 'blob',

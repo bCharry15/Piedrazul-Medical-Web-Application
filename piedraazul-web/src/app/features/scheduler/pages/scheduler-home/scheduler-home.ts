@@ -22,6 +22,7 @@ import {
 
 import {
   AppointmentService,
+  type AppointmentExportFormat,
 } from '../../../../core/services/appointment';
 
 import {
@@ -114,8 +115,9 @@ export class SchedulerHome
   loadingAppointments =
     false;
 
-  exportingSchedule =
-    false;
+  exportingSchedule = false;
+
+  exportFormat: AppointmentExportFormat = 'csv';
 
 
   doctorsError =
@@ -1027,161 +1029,68 @@ export class SchedulerHome
 
   /*
    * ==========================================
-   * EXPORTAR CSV
+   * EXPORTAR AGENDA: CSV, EXCEL Y PDF
    * ==========================================
    */
 
 
-  exportSchedule():
-    void {
-
+  exportSchedule(): void {
     if (
-      this.selectedDoctorId ===
-        null ||
-      !this.selectedDate
+      this.selectedDoctorId === null ||
+      !this.selectedDate ||
+      this.exportingSchedule ||
+      this.loadingAppointments
     ) {
       return;
     }
 
+    const doctorId = this.selectedDoctorId;
+    const date = this.selectedDate;
+    const format = this.exportFormat;
 
-    this.exportingSchedule =
-      true;
-
-    this.appointmentsError =
-      '';
-
+    this.exportingSchedule = true;
+    this.appointmentsError = '';
 
     this.appointmentService
-      .exportByDoctorAndDate(
-        this.selectedDoctorId,
-        this.selectedDate
-      )
+      .exportByDoctorAndDate(doctorId, date, format)
       .subscribe({
+        next: (response) => {
+          const blob = response.body;
 
-        next:
-          (response) => {
+          if (blob && blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
 
-            const blob =
-              response.body;
-
-
-            if (!blob) {
-
-              this.exportingSchedule =
-                false;
-
-              this.appointmentsError =
-                this.i18n.t(
-                  'couldNotExportSchedule'
-                );
-
-              this.cdr
-                .detectChanges();
-
-              return;
-            }
-
-
-            let fileName =
-              `appointments_doctor_${this.selectedDoctorId}_${this.selectedDate}.csv`;
-
-
-            const disposition =
-              response.headers.get(
-                'Content-Disposition'
-              );
-
-
-            if (disposition) {
-
-              const match =
-                disposition.match(
-                  /filename="?([^"]+)"?/i
-                );
-
-              if (
-                match &&
-                match[1]
-              ) {
-
-                fileName =
-                  match[1];
-              }
-            }
-
-
-            const url =
-              window.URL
-                .createObjectURL(
-                  blob
-                );
-
-
-            const link =
-              document
-                .createElement(
-                  'a'
-                );
-
-            link.href =
-              url;
-
+            link.href = url;
             link.download =
-              fileName;
+              `appointments_doctor_${doctorId}_${date}.${format}`;
 
-
-            document.body
-              .appendChild(
-                link
-              );
-
+            document.body.appendChild(link);
             link.click();
+            link.remove();
 
-
-            document.body
-              .removeChild(
-                link
-              );
-
-
-            window.URL
-              .revokeObjectURL(
-                url
-              );
-
-
-            this.exportingSchedule =
-              false;
-
-            this.cdr
-              .detectChanges();
-          },
-
-
-        error:
-          (error) => {
-
-            console.error(
-              error
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } else {
+            this.appointmentsError = this.text(
+              'La exportación no devolvió un archivo.',
+              'The export did not return a file.'
             );
+          }
 
-            this.exportingSchedule =
-              false;
+          this.exportingSchedule = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.appointmentsError = this.text(
+            'No se pudo exportar la agenda. Verifica tus permisos e inténtalo nuevamente.',
+            'Could not export the schedule. Check your permissions and try again.'
+          );
 
-            this.appointmentsError =
-              this.extractErrorMessage(
-                error,
-                this.i18n.t(
-                  'couldNotExportSchedule'
-                )
-              );
-
-            this.cdr
-              .detectChanges();
-          },
+          this.exportingSchedule = false;
+          this.cdr.detectChanges();
+        },
       });
   }
-
 
   /*
    * ==========================================
@@ -1301,3 +1210,4 @@ export class SchedulerHome
     );
   }
 }
+
